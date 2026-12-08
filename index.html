@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inheritance Tree Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0d14;
+    --bg-grad: radial-gradient(1100px 560px at 50% -12%, #1a1d31 0%, #0c0d14 62%);
+    --surface: #14161f;
+    --surface2: #1b1e29;
+    --border: #282b3a;
+    --accent: #7c5cff;
+    --accent2: #ff6b9d;
+    --accent3: #34d399;
+    --amber: #fbbf24;
+    --text: #e8eaf1;
+    --text-muted: #969cb2;
+    --parent-border: #3b82f6;
+    --child-border: #a855f7;
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); background-image: var(--bg-grad); background-attachment: fixed;
+    color: var(--text); font-family: var(--font-ui); min-height: 100vh; padding: 32px 20px;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  h1 {
+    text-align:center; font-size:1.75rem; font-weight:800; letter-spacing:-0.6px; margin-bottom:6px;
+    background: linear-gradient(92deg, #a78bfa 0%, #7c5cff 45%, #34d399 100%);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .subtitle { text-align:center; color:var(--text-muted); font-size:0.85rem; margin-bottom:20px; }
+  .wrap { max-width: 1160px; margin: 0 auto; }
+
+  .panel {
+    background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 120px), var(--surface);
+    border:1px solid var(--border); border-radius:18px; padding:22px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 18px 40px -20px rgba(0,0,0,0.75);
+  }
+  .main-grid { display:grid; grid-template-columns:580px minmax(320px,1fr); gap:20px; align-items:start; }
+  .panel-title {
+    font-size:0.72rem; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;
+    color:var(--text-muted); margin-bottom:16px; display:flex; align-items:center; gap:8px;
+  }
+  .panel-title .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+
+  /* toggle bar */
+  .toggle-bar { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-bottom:18px; }
+  .toggle-row {
+    display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:11px;
+    background:var(--surface); border:1px solid var(--border); cursor:pointer; transition:border-color .2s;
+  }
+  .toggle-row:hover { border-color:var(--accent); }
+  .switch { width:34px; height:19px; border-radius:20px; background:#3a3d4d; position:relative; flex-shrink:0; transition:background .2s; }
+  .switch::after { content:''; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .toggle-row.on .switch { background:var(--accent); }
+  .toggle-row.on .switch::after { transform:translateX(15px); }
+  .toggle-label { font-size:0.78rem; } .toggle-label code { font-family:var(--font-mono); color:#a5b4fc; font-size:0.74rem; }
+  .toggle-sub { font-size:0.66rem; color:var(--text-muted); }
+
+  /* ── TREE ── */
+  .tree-wrap { display:flex; flex-direction:column; align-items:center; }
+  .tier { display:flex; justify-content:center; gap:60px; width:100%; }
+  .edges { width:520px; max-width:100%; height:40px; }
+  .edges svg { width:100%; height:100%; display:block; }
+  .edge { stroke:var(--child-border); stroke-width:1.5; fill:none; opacity:.5; transition:all .3s; }
+  .edge.lit { stroke:var(--accent3); opacity:1; stroke-width:3; filter: drop-shadow(0 0 4px rgba(52,211,153,.6)); }
+
+  .uml-card {
+    width:230px; border-radius:13px; overflow:hidden; border:2px solid var(--border);
+    background:var(--surface2); transition: box-shadow .25s, border-color .25s, opacity .25s, transform .2s;
+  }
+  .uml-card.parent-card { border-color:var(--parent-border); }
+  .uml-card.child-card  { border-color:var(--child-border); }
+  .uml-card.searching { border-color:var(--amber); box-shadow:0 0 0 3px rgba(251,191,36,.35); transform:translateY(-2px); }
+  .uml-card.found     { border-color:var(--accent3); box-shadow:0 0 0 3px rgba(52,211,153,.45); transform:translateY(-2px); }
+  .uml-card.missed    { opacity:.5; }
+
+  .uml-head { padding:9px 13px; font-family:var(--font-mono); font-weight:700; font-size:0.85rem; }
+  .parent-card .uml-head { background:rgba(59,130,246,.18); color:#bfdbfe; }
+  .child-card .uml-head  { background:rgba(168,85,247,.16); color:#e9d5ff; }
+  .uml-sec { padding:8px 12px; border-top:1px solid var(--border); }
+  .uml-sec-t { font-size:0.58rem; text-transform:uppercase; letter-spacing:1px; color:var(--text-muted); font-weight:700; margin-bottom:6px; }
+  .uml-row { display:flex; align-items:center; gap:6px; font-family:var(--font-mono); font-size:0.74rem; padding:4px 7px; border-radius:7px; margin-bottom:2px; transition: all .2s; }
+  .uml-row .mn { color:#a5f3fc; } .uml-row.method .mn { color:#c4b5fd; }
+  .uml-row .mt { color:var(--text-muted); font-size:0.66rem; }
+  .uml-row.lit { background:rgba(52,211,153,.2); box-shadow: inset 0 0 0 1.5px var(--accent3); }
+  .uml-row .rtag { margin-left:auto; font-size:0.55rem; padding:1px 6px; border-radius:10px; font-weight:700; }
+  .rtag.ov { background:rgba(251,191,36,.16); color:#fcd34d; }
+  .inh-chip { font-size:0.64rem; color:var(--text-muted); font-family:var(--font-mono); line-height:1.5; padding:2px 7px; }
+  .inh-chip b { color:#93c5fd; font-weight:600; }
+
+  /* tabs */
+  .tab-row { display:flex; gap:8px; margin-bottom:18px; }
+  .tab { flex:1; padding:9px; background:var(--surface2); border:1px solid var(--border); border-radius:9px;
+    color:var(--text-muted); font-size:0.78rem; font-weight:600; cursor:pointer; text-align:center; transition:all .2s; }
+  .tab.active { background:linear-gradient(135deg,#8b6bff,#6d4dff); border-color:transparent; color:#fff; box-shadow:0 6px 16px -8px rgba(124,92,255,.8); }
+  .right-view { display:none; } .right-view.active { display:block; }
+
+  label.fld { display:block; font-size:0.74rem; color:var(--text-muted); margin:10px 0 5px; font-weight:600; }
+  input, select {
+    width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+    color:var(--text); font-family:var(--font-mono); font-size:0.82rem; padding:8px 10px; outline:none; transition:border-color .2s;
+  }
+  input:focus, select:focus { border-color:var(--accent); }
+  .inst-row { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .inst-row label { margin:0; min-width:96px; color:#a5f3fc; font-family:var(--font-mono); font-size:0.78rem; }
+  .inst-row .inh-tag { font-size:0.6rem; color:#93c5fd; }
+
+  .btn { border:none; border-radius:10px; padding:10px 18px; cursor:pointer; font-size:0.86rem; font-weight:700;
+    width:100%; margin-top:14px; color:#fff; letter-spacing:0.3px; transition:opacity .2s, transform .1s;
+    background:linear-gradient(135deg,#8b6bff,#6d4dff); box-shadow:0 8px 20px -8px rgba(124,92,255,.7); }
+  .btn:hover { opacity:.9; } .btn:active { transform:scale(.99); }
+  .btn.green { background:linear-gradient(135deg,#3ee0b0,#22b88a); color:#06241b; box-shadow:0 8px 20px -8px rgba(52,211,153,.6); }
+
+  .obj-card { border-radius:12px; overflow:hidden; margin-top:14px; animation:slideIn .3s ease; border:2px solid var(--child-border); background:#1c1530; }
+  @keyframes slideIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;} }
+  .obj-head { padding:9px 14px; background:rgba(168,85,247,.14); border-bottom:1px solid var(--child-border); display:flex; align-items:center; gap:8px; }
+  .obj-vn { color:#d8b4fe; font-family:var(--font-mono); font-weight:700; font-size:0.86rem; }
+  .obj-ty { color:var(--text-muted); font-family:var(--font-mono); font-size:0.72rem; }
+  .obj-body { padding:10px 14px; }
+  .oa-row { display:flex; gap:8px; padding:4px 0; font-family:var(--font-mono); font-size:0.79rem; border-bottom:1px solid rgba(255,255,255,.04); }
+  .oa-row:last-child { border-bottom:none; }
+  .oa-name { color:#a5f3fc; min-width:110px; } .oa-val { color:#fde68a; }
+  .oa-src { margin-left:auto; font-size:0.6rem; padding:1px 7px; border-radius:12px; }
+  .oa-src.inh { background:rgba(59,130,246,.15); color:#93c5fd; } .oa-src.own { background:rgba(52,211,153,.15); color:#6ee7b7; }
+  .oa-val.unset { color:var(--amber); }
+
+  .code-preview { background:#0a0c12; border:1px solid var(--border); border-radius:12px; padding:16px;
+    font-family:var(--font-mono); font-size:0.76rem; line-height:1.7; white-space:pre; overflow-x:auto; color:var(--text); }
+  .kw{color:#ff7b72;} .cn{color:#fde68a;} .fn{color:#d2a8ff;} .st{color:#a5d6ff;} .cm{color:#8b949e;} .nm{color:#79c0ff;} .bi{color:#56d4bc;}
+
+  .mro-result { margin-top:14px; background:#0a0c12; border:1px solid var(--accent3); border-radius:10px;
+    padding:12px 14px; font-family:var(--font-mono); font-size:0.82rem; animation:slideIn .3s ease; }
+  .poly-box { margin-top:12px; border-top:1px solid var(--border); padding-top:12px; }
+  .poly-title { font-size:0.68rem; text-transform:uppercase; letter-spacing:1.2px; color:var(--accent2); font-weight:700; margin-bottom:8px; }
+  .poly-row { display:flex; gap:8px; padding:5px 0; font-family:var(--font-mono); font-size:0.78rem; align-items:center; }
+  .poly-obj { color:#d8b4fe; min-width:120px; } .poly-res { color:#fde68a; }
+
+  .narr-box {
+    margin-top:16px; background:var(--surface2); border:1px solid var(--border);
+    border-left:3px solid var(--accent); border-radius:10px; padding:14px 16px;
+    font-size:0.9rem; line-height:1.6; min-height:70px;
+  }
+  .narr-box b { color:#fff; }
+  .narr-box code { font-family:var(--font-mono); color:#a5b4fc; font-size:0.84rem; }
+  .step-ctrl { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .step-ctrl button { flex:1; background:var(--surface2); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:9px; cursor:pointer; font-size:0.8rem; font-weight:600; transition:all .2s; }
+  .step-ctrl button:hover:not(:disabled) { border-color:var(--accent); }
+  .step-ctrl button:disabled { opacity:.35; cursor:default; }
+  .step-ctrl .counter { flex:1.1; text-align:center; font-size:0.78rem; color:var(--text-muted); }
+  .step-ctrl .next { background:linear-gradient(135deg,#8b6bff,#6d4dff); border-color:transparent; color:#fff; font-weight:700; }
+
+  .empty { color:var(--text-muted); font-size:0.82rem; text-align:center; padding:28px 14px; border:1px dashed var(--border); border-radius:10px; line-height:1.6; }
+  .hint { font-size:0.72rem; color:var(--text-muted); margin-top:12px; line-height:1.5; text-align:center; }
+
+  @media (max-width:980px){ .main-grid{ grid-template-columns:1fr; } }
+  @media (max-width:720px){ .tier.two{ flex-direction:column; align-items:center; gap:14px; } .edges{ display:none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <h1>🌳 Inheritance Tree Explorer</h1>
+  <p class="subtitle">Detailed class tree — watch method calls resolve up the hierarchy, live</p>
+
+  <div class="toggle-bar">
+    <div class="toggle-row on" id="tg-super" onclick="toggle('useSuper')">
+      <div class="switch"></div>
+      <div><div class="toggle-label"><code>super().__init__()</code> in Student</div><div class="toggle-sub">off → inherited name/email never set</div></div>
+    </div>
+    <div class="toggle-row on" id="tg-override" onclick="toggle('overrideRole')">
+      <div class="switch"></div>
+      <div><div class="toggle-label">Student overrides <code>get_role()</code></div><div class="toggle-sub">off → falls back to User's</div></div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+  <!-- DETAILED TREE -->
+  <div class="panel">
+    <div class="panel-title"><span class="dot"></span>Class Hierarchy</div>
+    <div class="tree-wrap" id="treeWrap"></div>
+    <div class="hint">Each box lists what that class <em>defines itself</em>; the <b style="color:#93c5fd">↑ inherited</b> line shows what it borrows from above. Run a method call below to see the lookup light up the tree.</div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="panel">
+    <div class="tab-row">
+      <div class="tab active" onclick="switchTab('call', this)">▶ Call (MRO)</div>
+      <div class="tab" onclick="switchTab('objects', this)">Objects</div>
+      <div class="tab" onclick="switchTab('code', this)">Code</div>
+    </div>
+
+    <div class="right-view active" id="view-call">
+      <div id="callEmpty" class="empty" style="display:none">Create an object in the <strong>Objects</strong> tab first.</div>
+      <div id="callPanel">
+        <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end">
+          <div style="flex:1; min-width:140px"><label class="fld">Object</label><select id="callObj" onchange="refreshCallMethods()"></select></div>
+          <div style="flex:1; min-width:140px"><label class="fld">Call method</label><select id="callMethod"></select></div>
+          <button class="btn green" style="width:auto; margin:0; padding:10px 20px" onclick="startMroShow()">▶ Run &amp; trace</button>
+        </div>
+        <div id="mroStage" style="display:none">
+          <div class="narr-box" id="mroNarr"></div>
+          <div class="step-ctrl">
+            <button id="mroPrev" onclick="mroStep(-1)">◀ Prev</button>
+            <div class="counter" id="mroCounter"></div>
+            <button class="next" id="mroNext" onclick="mroStep(1)">Next ▶</button>
+          </div>
+          <div id="mroResult"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-view" id="view-objects">
+      <label class="fld">Instantiate which class?</label>
+      <select id="instClass" onchange="renderInstForm()">
+        <option>User</option><option selected>Student</option><option>Instructor</option>
+      </select>
+      <label class="fld">Variable name</label>
+      <input type="text" id="instVar" placeholder="e.g. s2" />
+      <div id="instFields" style="margin-top:6px"></div>
+      <button class="btn green" onclick="createObject()">▶ Instantiate</button>
+      <div id="objectsArea"></div>
+    </div>
+
+    <div class="right-view" id="view-code"><div class="code-preview" id="codeArea"></div></div>
+  </div>
+  </div>
+</div>
+
+<script>
+const MODEL = {
+  User: {
+    parent: null,
+    attrs: [ {name:'name', type:'str'}, {name:'email', type:'str'} ],
+    methods: { login:{ret:'{name} has logged in'}, get_role:{ret:'User'} }
+  },
+  Student: {
+    parent: 'User',
+    attrs: [ {name:'batch', type:'str'}, {name:'psp_score', type:'float'} ],
+    methods: { get_role:{ret:'Student', override:true}, generate_report_card:{ret:'Report — {name} | Batch {batch} | PSP {psp_score}'} }
+  },
+  Instructor: {
+    parent: 'User',
+    attrs: [ {name:'subject', type:'str'} ],
+    methods: { get_role:{ret:'Instructor', override:true}, schedule_class:{ret:'{name} will teach {subject} today'} }
+  }
+};
+
+const state = { useSuper:true, overrideRole:true };
+let objects = [];
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function chainOf(cls){ const r=[]; let c=cls; while(c){ r.push(c); c=MODEL[c].parent; } return r; }
+function attrChain(cls){ const r=[]; chainOf(cls).slice().reverse().forEach(c=> MODEL[c].attrs.forEach(a=> r.push({...a, from:c}))); return r; }
+function hasTmpl(r){ return /\{/.test(r); }
+function definesMethod(cls,m){ if(cls==='Student'&&m==='get_role'&&!state.overrideRole) return false; return !!MODEL[cls].methods[m]; }
+function methodNames(cls){ const s=[]; chainOf(cls).forEach(c=>Object.keys(MODEL[c].methods).forEach(m=>{ if(definesMethod(c,m)&&!s.includes(m)) s.push(m); })); return s; }
+function resolveMethod(cls,m){ for(const c of chainOf(cls)){ if(definesMethod(c,m)) return c; } return null; }
+function subst(ret,vals){ return ret.replace(/\{(\w+)\}/g,(x,k)=> (vals&&vals[k]!==undefined&&vals[k]!=='')?vals[k]:'⟨'+k+' unset⟩'); }
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+// ── TREE ──
+function cardHTML(cls){
+  const M=MODEL[cls], parent=M.parent;
+  let h = `<div class="uml-card ${parent?'child-card':'parent-card'}" id="card-${cls}">`;
+  h += `<div class="uml-head">class ${cls}${parent?`(${parent})`:''}</div>`;
+  // attrs
+  h += `<div class="uml-sec"><div class="uml-sec-t">Attributes</div>`;
+  M.attrs.forEach(a=> h+=`<div class="uml-row"><span class="mn">${a.name}</span><span class="mt">: ${a.type}</span></div>`);
+  if(parent) h+=`<div class="inh-chip">↑ inherited: <b>${attrChain(parent).map(a=>a.name).join(', ')}</b></div>`;
+  h += `</div>`;
+  // methods
+  h += `<div class="uml-sec"><div class="uml-sec-t">Methods</div>`;
+  h += `<div class="uml-row method" id="mrow-${cls}-__init__"><span class="mn">__init__</span><span class="mt">(self…)</span>${parent?`<span class="rtag ${state.useSuper?'':'ov'}">${state.useSuper?'super()':'no super()'}</span>`:''}</div>`;
+  Object.keys(M.methods).forEach(m=>{
+    if(cls==='Student'&&m==='get_role'&&!state.overrideRole) return;
+    const overrides = parent && chainOf(parent).some(c=>MODEL[c].methods[m]);
+    h += `<div class="uml-row method" id="mrow-${cls}-${m}"><span class="mn">${m}</span><span class="mt">(self)</span>${overrides?`<span class="rtag ov">overrides ${parent}</span>`:''}</div>`;
+  });
+  if(parent){
+    const own = Object.keys(M.methods).filter(m=>definesMethod(cls,m));
+    const inhM = methodNames(parent).filter(m=>!own.includes(m));
+    if(inhM.length) h+=`<div class="inh-chip">↑ inherited: <b>${inhM.map(x=>x+'()').join(', ')}</b></div>`;
+  }
+  h += `</div></div>`;
+  return h;
+}
+function renderTree(){
+  document.getElementById('treeWrap').innerHTML = `
+    <div class="tier">${cardHTML('User')}</div>
+    <div class="edges"><svg viewBox="0 0 520 40" preserveAspectRatio="none">
+      <path class="edge" id="edge-Student" d="M260 0 L260 16 L120 16 L120 40"/>
+      <path class="edge" id="edge-Instructor" d="M260 0 L260 16 L400 16 L400 40"/>
+    </svg></div>
+    <div class="tier two">${cardHTML('Student')}${cardHTML('Instructor')}</div>`;
+}
+
+function toggle(key){
+  state[key]=!state[key];
+  document.getElementById(key==='useSuper'?'tg-super':'tg-override').classList.toggle('on', state[key]);
+  renderTree(); renderCode();
+}
+
+// ── Objects ──
+function renderInstForm(){
+  const cls=document.getElementById('instClass').value;
+  document.getElementById('instFields').innerHTML = attrChain(cls).map(a=>{
+    const inh=a.from!==cls;
+    return `<div class="inst-row"><label>${a.name}</label><input id="if_${a.name}" placeholder="${a.type}" />${inh?`<span class="inh-tag">↑${a.from}</span>`:''}</div>`;
+  }).join('');
+}
+function createObject(){
+  const cls=document.getElementById('instClass').value;
+  const vn=document.getElementById('instVar').value.trim() || `${cls.toLowerCase()}${objects.length+1}`;
+  const skip=(cls==='Student'&&!state.useSuper);
+  const vals={};
+  attrChain(cls).forEach(a=>{ if(skip&&a.from!==cls) return; vals[a.name]=document.getElementById('if_'+a.name).value.trim()||`<${a.type}>`; });
+  objects.push({vn,cls,vals,skipInherited:skip});
+  renderObjects();
+  document.getElementById('instVar').value='';
+  attrChain(cls).forEach(a=>{ const el=document.getElementById('if_'+a.name); if(el) el.value=''; });
+}
+function renderObjects(){
+  document.getElementById('objectsArea').innerHTML = objects.map(o=>{
+    const rows = attrChain(o.cls).map(a=>{
+      const own=a.from===o.cls, missing=(o.skipInherited&&!own);
+      const val=missing?'⚠ never set (no super())':o.vals[a.name];
+      return `<div class="oa-row"><span class="oa-name">self.${a.name}</span><span class="oa-val ${missing?'unset':''}">${missing?val:'= '+esc(val)}</span><span class="oa-src ${own?'own':'inh'}">${own?'own':'↑'+a.from}</span></div>`;
+    }).join('');
+    return `<div class="obj-card"><div class="obj-head"><span class="obj-vn">${o.vn}</span><span class="obj-ty">= ${o.cls}(...)</span></div><div class="obj-body">${rows}</div></div>`;
+  }).join('');
+  refreshCallPanel();
+}
+
+// ── Call / MRO ──
+function refreshCallPanel(){
+  const has=objects.length>0;
+  document.getElementById('callEmpty').style.display=has?'none':'';
+  document.getElementById('callPanel').style.display=has?'block':'none';
+  if(!has) return;
+  document.getElementById('callObj').innerHTML = objects.map((o,i)=>`<option value="${i}">${o.vn} = ${o.cls}(...)</option>`).join('');
+  refreshCallMethods();
+}
+function refreshCallMethods(){
+  const o=objects[parseInt(document.getElementById('callObj').value)];
+  document.getElementById('callMethod').innerHTML = methodNames(o.cls).map(m=>`<option>${m}</option>`).join('');
+}
+function clearTreeHL(){
+  document.querySelectorAll('.uml-card').forEach(c=>c.classList.remove('searching','found','missed'));
+  document.querySelectorAll('.uml-row').forEach(r=>r.classList.remove('lit'));
+  document.querySelectorAll('.edge').forEach(e=>e.classList.remove('lit'));
+}
+let mroSteps=[], mroIndex=0, mroTimer=null;
+
+function buildMroSteps(o,m){
+  const chain=chainOf(o.cls);
+  const steps=[];
+  const det = /^[AEIOU]/i.test(o.cls) ? 'an' : 'a';
+  steps.push({ narr:`📞 You called <code>${o.vn}.${m}()</code>.<br>Since <b>${o.vn}</b> is ${det} <b>${o.cls}</b> object, Python begins its method search inside the <b>${o.cls}</b> class.`, missed:[], edges:[] });
+  let missed=[], edges=[];
+  for(let i=0;i<chain.length;i++){
+    const c=chain[i];
+    steps.push({ narr:`🔍 Searching class <b>${c}</b> for a method named <code>${m}()</code> …`, searching:c, missed:[...missed], edges:[...edges] });
+    if(definesMethod(c,m)){
+      steps.push({ narr:`✅ Found it! <code>${m}()</code> is defined right here in <b>${c}</b>. Python stops climbing — this is the version it will run.`, found:c, row:{cls:c,m}, missed:[...missed], edges:[...edges] });
+      const result=subst(MODEL[c].methods[m].ret,o.vals);
+      steps.push({ narr:`▶ Now executing <b>${c}.${m}()</b> using <b>${o.vn}</b>'s own data … it produces the return value below.`, found:c, row:{cls:c,m}, missed:[...missed], edges:[...edges], result, foundAt:c, obj:o, m });
+      break;
+    } else {
+      const par=MODEL[c].parent;
+      missed.push(c); if(par) edges.push('edge-'+c);
+      steps.push({ narr:`❌ <b>${c}</b> has no <code>${m}()</code> of its own. Because it's declared <code>${c}(${par})</code>, <b>${c}</b> is based on <b>${par}</b> — so Python follows the inheritance link <b>up to ${par}</b> and keeps searching.`, missed:[...missed], edges:[...edges] });
+    }
+  }
+  return steps;
+}
+
+function applyDescriptor(d){
+  clearTreeHL();
+  (d.missed||[]).forEach(c=>{ const el=document.getElementById('card-'+c); if(el) el.classList.add('missed'); });
+  (d.edges||[]).forEach(e=>{ const el=document.getElementById(e); if(el) el.classList.add('lit'); });
+  if(d.searching){ const el=document.getElementById('card-'+d.searching); if(el) el.classList.add('searching'); }
+  if(d.found){ const el=document.getElementById('card-'+d.found); if(el) el.classList.add('found'); }
+  if(d.row){ const r=document.getElementById(`mrow-${d.row.cls}-${d.row.m}`); if(r) r.classList.add('lit'); }
+  const focus=d.searching||d.found; if(focus){ const c=document.getElementById('card-'+focus); if(c) c.scrollIntoView({block:'nearest',behavior:'smooth'}); }
+}
+
+function resultHTML(d){
+  const o=d.obj, m=d.m, foundAt=d.foundAt, chain=chainOf(o.cls);
+  const path=chain.slice(0, chain.indexOf(foundAt)+1).join(' → ');
+  let html=`<div class="mro-result"><span style="color:#c4b5fd">${o.vn}.${m}()</span> <span style="color:var(--text-muted)">→</span> <span style="color:#fde68a">"${esc(d.result)}"</span>`;
+  html+=`<div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px">Search path: <b style="color:var(--text)">${path}</b>. Resolved to <b style="color:var(--accent3)">${foundAt}.${m}()</b>`;
+  html+= (foundAt!==o.cls) ? ` — <b>${o.cls}</b> inherits it from <b>${foundAt}</b>.` : `.`;
+  html+=`</div></div>`;
+  const others=objects.filter(ob=>methodNames(ob.cls).includes(m));
+  if(others.length>1){
+    html+=`<div class="poly-box"><div class="poly-title">🧬 Polymorphism — same call, different objects</div>`;
+    others.forEach(ob=>{ const fa=resolveMethod(ob.cls,m); const r=subst(MODEL[fa].methods[m].ret,ob.vals);
+      html+=`<div class="poly-row"><span class="poly-obj">${ob.vn}.${m}()</span><span style="color:var(--text-muted)">→</span><span class="poly-res">"${esc(r)}"</span><span style="margin-left:auto;font-size:0.62rem;color:var(--text-muted)">resolves in ${fa}</span></div>`; });
+    html+=`</div>`;
+  }
+  return html;
+}
+
+function renderMroStep(){
+  const d=mroSteps[mroIndex];
+  applyDescriptor(d);
+  document.getElementById('mroNarr').innerHTML = d.narr;
+  document.getElementById('mroCounter').textContent = `Step ${mroIndex+1} of ${mroSteps.length}`;
+  document.getElementById('mroPrev').disabled = mroIndex===0;
+  document.getElementById('mroNext').disabled = mroIndex===mroSteps.length-1;
+  document.getElementById('mroResult').innerHTML = d.result ? resultHTML(d) : '';
+}
+
+function autoplay(){
+  clearTimeout(mroTimer);
+  if(mroIndex < mroSteps.length-1){
+    mroTimer=setTimeout(()=>{ mroIndex++; renderMroStep(); autoplay(); }, 2100);
+  }
+}
+
+function startMroShow(){
+  if(!objects.length) return;
+  const o=objects[parseInt(document.getElementById('callObj').value)];
+  const m=document.getElementById('callMethod').value;
+  mroSteps=buildMroSteps(o,m);
+  mroIndex=0;
+  document.getElementById('mroStage').style.display='block';
+  renderMroStep();
+  autoplay();
+}
+
+function mroStep(dir){
+  clearTimeout(mroTimer);   // manual control cancels auto-advance
+  mroIndex=Math.max(0, Math.min(mroSteps.length-1, mroIndex+dir));
+  renderMroStep();
+}
+
+// ── Code ──
+function py(line){
+  return esc(line)
+    .replace(/\b(class|def|return|pass|if|else)\b/g,'<span class="kw">$1</span>')
+    .replace(/\b(super)\b/g,'<span class="bi">super</span>')
+    .replace(/(#.*)$/,'<span class="cm">$1</span>')
+    .replace(/\b(self)\b/g,'<span class="nm">self</span>')
+    .replace(/(__init__|__[a-z]+__)/,'<span class="fn">$1</span>');
+}
+function classCode(cls){
+  const M=MODEL[cls], parent=M.parent;
+  const inherited = parent?attrChain(parent).map(a=>a.name):[];
+  const own = M.attrs.map(a=>a.name);
+  const params=[...inherited,...own];
+  let L=[];
+  L.push(parent?`class ${cls}(${parent}):`:`class ${cls}:`);
+  L.push(`    def __init__(self${params.length?', '+params.join(', '):''}):`);
+  if(parent){ if(cls==='Student'&&!state.useSuper) L.push(`        # ⚠ super().__init__ NOT called — name/email stay unset`); else L.push(`        super().__init__(${inherited.join(', ')})`); }
+  own.forEach(n=>L.push(`        self.${n} = ${n}`));
+  if(!parent&&!own.length) L.push(`        pass`);
+  Object.keys(M.methods).forEach(m=>{
+    if(cls==='Student'&&m==='get_role'&&!state.overrideRole) return;
+    const ret=M.methods[m].ret; L.push(''); L.push(`    def ${m}(self):`);
+    L.push(hasTmpl(ret)?`        return f"${ret.replace(/\{(\w+)\}/g,'{self.$1}')}"`:`        return "${ret}"`);
+  });
+  return L;
+}
+function renderCode(){
+  let out=[]; ['User','Student','Instructor'].forEach((c,i)=>{ if(i) out.push(''); out.push(...classCode(c)); });
+  document.getElementById('codeArea').innerHTML = out.map(py).map(l=>l||'&nbsp;').join('\n');
+}
+
+function switchTab(tab,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.right-view').forEach(v=>v.classList.remove('active'));
+  el.classList.add('active'); document.getElementById('view-'+tab).classList.add('active');
+  if(tab==='call') refreshCallPanel();
+}
+
+window.onload = ()=>{
+  renderTree();
+  renderInstForm();
+  renderCode();
+  // seed two objects so the MRO + polymorphism demo works immediately
+  objects.push({ vn:'s1', cls:'Student',    vals:{name:'Rahul', email:'rahul@scaler.com', batch:'DS-Nov', psp_score:'85'}, skipInherited:false });
+  objects.push({ vn:'i1', cls:'Instructor', vals:{name:'Meera', email:'meera@scaler.com', subject:'Python'},              skipInherited:false });
+  renderObjects();
+  refreshCallPanel();
+};
+</script>
+</body>
+</html>
